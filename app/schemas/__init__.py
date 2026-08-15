@@ -1,5 +1,5 @@
 from app.schemas.candidate import CandidateProfile, WorkExperience
-from app.schemas.job import JobSource, NormalizedJob, WorkplaceType
+from app.schemas.job import JobSource, JobSourceReference, NormalizedJob, WorkplaceType
 from app.schemas.matching import (
     JobDescriptionProfile,
     MatchConfidence,
@@ -11,6 +11,7 @@ __all__ = [
     "CandidateProfile",
     "JobDescriptionProfile",
     "JobSource",
+    "JobSourceReference",
     "MatchConfidence",
     "MatchResult",
     "NormalizedJob",

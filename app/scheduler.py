@@ -5,7 +5,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.config.settings import Settings
-from app.services.pipeline import GreenhousePipeline
+from app.services.pipeline import JobDiscoveryPipeline
 
 logger = structlog.get_logger(__name__)
 
@@ -23,7 +23,7 @@ def build_scheduler(
             if job is not None:
                 await job()
             else:
-                await GreenhousePipeline(settings).run(send_email=True)
+                await JobDiscoveryPipeline(settings).run(send_email=True)
         except Exception:
             logger.exception("scheduled_pipeline_failed")
 
@@ -34,7 +34,7 @@ def build_scheduler(
             minute=settings.schedule_minute,
             timezone=settings.schedule_timezone,
         ),
-        id="daily-greenhouse-email",
+        id="daily-job-discovery-email",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

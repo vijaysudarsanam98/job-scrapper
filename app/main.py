@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="AI Job Discovery Agent",
-    version="0.1.0",
+    version="0.2.0",
     description="Stateless collection and email delivery; no job records are persisted.",
     lifespan=lifespan,
 )

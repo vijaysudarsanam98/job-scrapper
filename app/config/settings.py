@@ -1,7 +1,10 @@
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.schemas.job import JobSource
 
 
 class Settings(BaseSettings):
@@ -20,8 +23,20 @@ class Settings(BaseSettings):
 
     greenhouse_board_tokens: str = ""
     greenhouse_max_concurrency: int = Field(default=3, ge=1, le=20)
+    source_max_concurrency: int = Field(default=4, ge=1, le=20)
     http_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     http_max_attempts: int = Field(default=3, ge=1, le=8)
+
+    enabled_sources: str = "greenhouse"
+    search_keywords: str = ""
+    search_locations: str = ""
+
+    naukri_feed_url: str = ""
+    naukri_feed_token: SecretStr = SecretStr("")
+    indeed_feed_url: str = ""
+    indeed_feed_token: SecretStr = SecretStr("")
+    linkedin_import_path: Path | None = None
+    linkedin_max_file_size_mb: int = Field(default=25, ge=1, le=250)
 
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
@@ -50,6 +65,35 @@ class Settings(BaseSettings):
     @property
     def recipients(self) -> list[str]:
         return _split_csv(self.email_recipients)
+
+    @property
+    def keywords(self) -> list[str]:
+        return _split_csv(self.search_keywords)
+
+    @property
+    def locations(self) -> list[str]:
+        return _split_csv(self.search_locations)
+
+    @property
+    def configured_sources(self) -> set[JobSource]:
+        aliases = {
+            "greenhouse": JobSource.GREENHOUSE,
+            "naukri": JobSource.NAUKRI,
+            "indeed": JobSource.INDEED,
+            "linkedin": JobSource.LINKEDIN_IMPORT,
+            "linkedin_import": JobSource.LINKEDIN_IMPORT,
+        }
+        configured: set[JobSource] = set()
+        unknown: list[str] = []
+        for name in _split_csv(self.enabled_sources.casefold()):
+            source = aliases.get(name)
+            if source is None:
+                unknown.append(name)
+            else:
+                configured.add(source)
+        if unknown:
+            raise ValueError(f"Unknown ENABLED_SOURCES values: {', '.join(unknown)}")
+        return configured
 
     @property
     def smtp_configured(self) -> bool:

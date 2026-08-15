@@ -1,5 +1,9 @@
+import pytest
+
+from app.collectors.base import CollectorBatch
+from app.collectors.errors import CollectorError
 from app.schemas.job import JobSource, NormalizedJob
-from app.services.pipeline import deduplicate_jobs
+from app.services.pipeline import SourceOperation, deduplicate_jobs, execute_source_operations
 
 
 def _job(external_id: str, apply_url: str) -> NormalizedJob:
@@ -34,3 +38,58 @@ def test_deduplication_does_not_use_title_alone() -> None:
     ]
 
     assert len(deduplicate_jobs(jobs)) == 2
+
+
+def test_cross_source_duplicate_preserves_both_source_references() -> None:
+    greenhouse = _job("gh-1", "https://careers.example.com/jobs/1")
+    linkedin = NormalizedJob(
+        external_id="li-1",
+        title="AI Engineer",
+        company="Acme",
+        job_url="https://linkedin.com/jobs/view/li-1",
+        apply_url="https://careers.example.com/jobs/1",
+        source=JobSource.LINKEDIN_IMPORT,
+        ats="linkedin",
+    )
+
+    result = deduplicate_jobs([greenhouse, linkedin])
+
+    assert len(result) == 1
+    assert {reference.source for reference in result[0].source_references} == {
+        JobSource.GREENHOUSE,
+        JobSource.LINKEDIN_IMPORT,
+    }
+
+
+@pytest.mark.asyncio
+async def test_source_failure_does_not_cancel_successful_source() -> None:
+    successful_job = _job("greenhouse-1", "https://example.com/jobs/greenhouse-1")
+
+    async def collect_successfully() -> CollectorBatch:
+        return CollectorBatch(
+            source=JobSource.GREENHOUSE,
+            identifier="acme",
+            jobs=[successful_job],
+        )
+
+    async def fail() -> CollectorBatch:
+        raise CollectorError(
+            source=JobSource.INDEED,
+            message="indeed feed returned HTTP 403",
+            status_code=403,
+        )
+
+    results = await execute_source_operations(
+        [
+            SourceOperation(JobSource.GREENHOUSE, "acme", collect_successfully),
+            SourceOperation(JobSource.INDEED, "indeed-feed", fail),
+        ],
+        max_concurrency=2,
+    )
+
+    statuses = [status for status, _ in results]
+    jobs = [job for _, source_jobs in results for job in source_jobs]
+    assert statuses[0].healthy is True
+    assert statuses[1].healthy is False
+    assert statuses[1].status_code == 403
+    assert jobs == [successful_job]
