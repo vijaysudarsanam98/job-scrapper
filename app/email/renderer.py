@@ -1,6 +1,7 @@
 from datetime import datetime
 from html import escape
 
+from app.schemas.job import JobSource
 from app.schemas.matching import RankedJob
 
 
@@ -57,10 +58,17 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
     strengths = _render_list(match.strengths if match else [], "Strong")
     gaps = _render_list(match.gaps if match else [], "Gaps")
     location = escape(job.location or "Location not specified")
-    source_label = escape(job.source.value.replace("_", " ").title())
+    source_label = escape(_source_label(ranked_job))
     workplace = escape(job.workplace_type.value.title())
     job_url = escape(str(job.job_url), quote=True)
     apply_url = escape(str(job.apply_url), quote=True)
+    external_application = job.source_metadata.get("external_application") is True
+    application_line = (
+        '<p style="margin:5px 0"><strong>Application:</strong> External</p>'
+        if external_application
+        else ""
+    )
+    view_label = "View LinkedIn Job" if job.source is JobSource.LINKEDIN_IMPORT else "View Job"
     card_style = (
         "background:white;margin:16px 0;padding:20px;border-radius:12px;border:1px solid #dde3e9"
     )
@@ -80,9 +88,10 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
       <p style="margin:5px 0"><strong>Match:</strong> {score}</p>
       <p style="margin:5px 0"><strong>Location:</strong> {location} · {workplace}</p>
       <p style="margin:5px 0"><strong>Source:</strong> {source_label}</p>
+      {application_line}
       {strengths}{gaps}
       <p style="margin:18px 0 0">
-        <a href="{job_url}" style="{secondary_button_style}">View Job</a>
+        <a href="{job_url}" style="{secondary_button_style}">{view_label}</a>
         <a href="{apply_url}" style="{primary_button_style}">Apply</a>
       </p>
     </section>"""
@@ -103,11 +112,25 @@ def _render_plain_card(index: int, ranked_job: RankedJob) -> str:
         f"{index}. {job.title} — {job.company}",
         f"Match: {score}",
         f"Location: {job.location or 'Location not specified'}",
-        f"Source: {job.source.value}",
+        f"Source: {_source_label(ranked_job)}",
     ]
+    if job.source_metadata.get("external_application") is True:
+        lines.append("Application: External")
     if match and match.strengths:
         lines.append(f"Strong: {', '.join(match.strengths)}")
     if match and match.gaps:
         lines.append(f"Gaps: {', '.join(match.gaps)}")
     lines.extend([f"View: {job.job_url}", f"Apply: {job.apply_url}"])
     return "\n".join(lines)
+
+
+def _source_label(ranked_job: RankedJob) -> str:
+    labels = {
+        JobSource.LINKEDIN_IMPORT: "LinkedIn",
+    }
+    sources = list(
+        dict.fromkeys(reference.source for reference in ranked_job.job.source_references)
+    )
+    return " · ".join(
+        labels.get(source, source.value.replace("_", " ").title()) for source in sources
+    )

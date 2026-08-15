@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from tenacity import AsyncRetrying, RetryCallState, retry_if_exception, stop_after_attempt
 from tenacity.wait import wait_exponential
 
+from app.collectors.base import CollectorBatch
 from app.collectors.errors import CollectorError
 from app.schemas.job import JobSource, NormalizedJob, WorkplaceType
 
@@ -92,7 +93,7 @@ class GreenhouseCollector:
             base_url=GREENHOUSE_API_BASE_URL,
             timeout=httpx.Timeout(timeout_seconds),
             follow_redirects=True,
-            headers={"Accept": "application/json", "User-Agent": "ai-job-discovery-agent/0.1"},
+            headers={"Accept": "application/json", "User-Agent": "ai-job-discovery-agent/0.2"},
         )
         self._max_attempts = max_attempts
         self._retry_wait_seconds = retry_wait_seconds
@@ -109,6 +110,9 @@ class GreenhouseCollector:
             await self._client.aclose()
 
     async def collect(self, board_token: str) -> list[NormalizedJob]:
+        return (await self.collect_batch(board_token)).jobs
+
+    async def collect_batch(self, board_token: str) -> CollectorBatch:
         token = board_token.strip()
         if not BOARD_TOKEN_PATTERN.fullmatch(token):
             raise CollectorError(
@@ -171,7 +175,12 @@ class GreenhouseCollector:
             jobs_collected=len(jobs),
             invalid_jobs=invalid_count,
         )
-        return jobs
+        return CollectorBatch(
+            source=self.source,
+            identifier=token,
+            jobs=jobs,
+            skipped_records=invalid_count,
+        )
 
     async def _get_json(
         self,

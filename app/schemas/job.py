@@ -23,6 +23,17 @@ class WorkplaceType(StrEnum):
     UNKNOWN = "unknown"
 
 
+class JobSourceReference(BaseModel):
+    """One place where a normalized job was discovered."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: JobSource
+    external_id: str
+    job_url: HttpUrl
+    apply_url: HttpUrl
+
+
 class NormalizedJob(BaseModel):
     """Source-neutral job contract used by every collector and downstream service."""
 
@@ -46,6 +57,7 @@ class NormalizedJob(BaseModel):
     salary_max: int | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     source_metadata: dict[str, Any] = Field(default_factory=dict)
+    source_references: list[JobSourceReference] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_salary_range(self) -> "NormalizedJob":
@@ -57,6 +69,15 @@ class NormalizedJob(BaseModel):
             raise ValueError("salary_min cannot be greater than salary_max")
         if self.currency:
             self.currency = self.currency.upper()
+        if not self.source_references:
+            self.source_references.append(
+                JobSourceReference(
+                    source=self.source,
+                    external_id=self.external_id,
+                    job_url=self.job_url,
+                    apply_url=self.apply_url,
+                )
+            )
         return self
 
     @property
