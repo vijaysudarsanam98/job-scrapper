@@ -5,10 +5,10 @@
 V1 remains one maintainable Python application:
 
 ```text
-Greenhouse API ────────┐
-Authorized Naukri feed ┤
-Authorized Indeed feed ┤
-LinkedIn CSV/JSON ─────┘
+Greenhouse API ───────────────┐
+Naukri local export/feed ─────┤
+Indeed local export/feed ─────┤
+LinkedIn local export ────────┘
           │
           ▼
   NormalizedJob[]
@@ -57,17 +57,23 @@ case. Employer/ATS posting APIs and Indeed's publisher JavaScript plugin do not 
 appropriate backend collection contract. Calling reverse-engineered private endpoints would be
 brittle and conflict with the project's compliance requirements.
 
-These collectors therefore accept only explicitly configured, authorized JSON feeds. Their HTTP
-transport has timeouts, bounded retry behavior, bearer-token support, tolerant response envelopes,
-and source-specific field aliases. Missing feed configuration becomes an unhealthy source status.
-No Playwright, CAPTCHA bypass, stealth, or proxy rotation is included.
+The default Naukri and Indeed path is an offline import from a browser extension selected and run by
+the user. CSV, JSON, and XLSX records share a bounded parser, then use source-specific aliases for
+normalization. File size and record limits constrain resource use. Invalid rows and exact import
+duplicates are reported independently. The input file is not copied or persisted.
+
+Explicitly configured, authorized JSON feeds remain supported as a fallback. Their HTTP transport
+has timeouts, bounded retry behavior, bearer-token support, tolerant response envelopes, and
+source-specific field aliases. A configured local file takes precedence over a feed. Missing both
+configurations becomes an unhealthy source status. No Playwright, CAPTCHA bypass, stealth, or proxy
+rotation is included.
 
 ### LinkedIn
 
-LinkedIn is an offline import. CSV/JSON files from a user-chosen export extension are parsed locally.
-Common column aliases are normalized, malformed rows are counted and skipped, exact duplicate rows
-are counted, external ATS apply links are preserved, and the LinkedIn job URL is the fallback apply
-link. No LinkedIn automation is present.
+LinkedIn uses the same bounded offline CSV/JSON/XLSX import layer. Common column aliases are
+normalized, malformed rows are counted and skipped, exact duplicate rows are counted, external ATS
+apply links are preserved, and the LinkedIn job URL is the fallback apply link. No LinkedIn
+automation is present.
 
 ## Deduplication
 

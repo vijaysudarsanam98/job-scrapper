@@ -1,9 +1,17 @@
+from pathlib import Path
+
 import pytest
 
 from app.collectors.base import CollectorBatch
 from app.collectors.errors import CollectorError
+from app.config.settings import Settings
 from app.schemas.job import JobSource, NormalizedJob
-from app.services.pipeline import SourceOperation, deduplicate_jobs, execute_source_operations
+from app.services.pipeline import (
+    JobDiscoveryPipeline,
+    SourceOperation,
+    deduplicate_jobs,
+    execute_source_operations,
+)
 
 
 def _job(external_id: str, apply_url: str) -> NormalizedJob:
@@ -93,3 +101,40 @@ async def test_source_failure_does_not_cancel_successful_source() -> None:
     assert statuses[1].healthy is False
     assert statuses[1].status_code == 403
     assert jobs == [successful_job]
+
+
+@pytest.mark.asyncio
+async def test_local_extension_files_take_precedence_and_keep_paths_isolated(
+    tmp_path: Path,
+) -> None:
+    naukri_export = tmp_path / "naukri.csv"
+    indeed_export = tmp_path / "indeed.json"
+    naukri_export.write_text(
+        "Job Title,Company,Job URL\n"
+        "AI Engineer,Naukri Co,https://www.naukri.com/job-listings/nk-1\n",
+        encoding="utf-8",
+    )
+    indeed_export.write_text(
+        '[{"Position Name":"ML Engineer","Company":"Indeed Co",'
+        '"URL":"https://in.indeed.com/viewjob?jk=in-1"}]',
+        encoding="utf-8",
+    )
+    settings = Settings(
+        enabled_sources="naukri,indeed",
+        naukri_import_path=naukri_export,
+        indeed_import_path=indeed_export,
+        naukri_feed_url="https://feeds.example.test/naukri",
+        indeed_feed_url="https://feeds.example.test/indeed",
+    )
+
+    result = await JobDiscoveryPipeline(settings).run()
+
+    assert all(status.healthy for status in result.source_statuses)
+    assert [status.identifier for status in result.source_statuses] == [
+        str(naukri_export),
+        str(indeed_export),
+    ]
+    assert {ranked.job.source for ranked in result.jobs} == {
+        JobSource.NAUKRI,
+        JobSource.INDEED,
+    }

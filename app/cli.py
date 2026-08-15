@@ -22,21 +22,50 @@ def _build_parser() -> argparse.ArgumentParser:
 
     naukri = subparsers.add_parser(
         "collect-naukri",
-        help="Collect from the configured authorized Naukri JSON feed",
+        help="Collect from the configured Naukri import file or authorized JSON feed",
     )
     _add_output_arguments(naukri)
 
+    naukri_import = subparsers.add_parser(
+        "import-naukri",
+        help="Import a Naukri CSV, JSON, or XLSX extension export",
+    )
+    naukri_import.add_argument(
+        "naukri_path",
+        metavar="FILE",
+        type=Path,
+        help="Path to the Naukri extension export",
+    )
+    _add_output_arguments(naukri_import)
+
     indeed = subparsers.add_parser(
         "collect-indeed",
-        help="Collect from the configured authorized Indeed JSON feed",
+        help="Collect from the configured Indeed import file or authorized JSON feed",
     )
     _add_output_arguments(indeed)
 
+    indeed_import = subparsers.add_parser(
+        "import-indeed",
+        help="Import an Indeed CSV, JSON, or XLSX extension export",
+    )
+    indeed_import.add_argument(
+        "indeed_path",
+        metavar="FILE",
+        type=Path,
+        help="Path to the Indeed extension export",
+    )
+    _add_output_arguments(indeed_import)
+
     linkedin = subparsers.add_parser(
         "import-linkedin",
-        help="Import a LinkedIn CSV or JSON export",
+        help="Import a LinkedIn CSV, JSON, or XLSX export",
     )
-    linkedin.add_argument("path", type=Path, help="Path to the LinkedIn export")
+    linkedin.add_argument(
+        "linkedin_path",
+        metavar="FILE",
+        type=Path,
+        help="Path to the LinkedIn export",
+    )
     _add_output_arguments(linkedin)
 
     collect_all = subparsers.add_parser(
@@ -44,7 +73,20 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Run every source listed in ENABLED_SOURCES",
     )
     collect_all.add_argument(
+        "--naukri-file",
+        dest="naukri_path",
+        type=Path,
+        help="Override NAUKRI_IMPORT_PATH for this run",
+    )
+    collect_all.add_argument(
+        "--indeed-file",
+        dest="indeed_path",
+        type=Path,
+        help="Override INDEED_IMPORT_PATH for this run",
+    )
+    collect_all.add_argument(
         "--linkedin-file",
+        dest="linkedin_path",
         type=Path,
         help="Override LINKEDIN_IMPORT_PATH for this run",
     )
@@ -68,6 +110,8 @@ def _add_output_arguments(parser: argparse.ArgumentParser) -> None:
 async def _run_pipeline(
     *,
     sources: set[JobSource] | None,
+    naukri_path: Path | None,
+    indeed_path: Path | None,
     linkedin_path: Path | None,
     send_email: bool,
     preview: Path | None,
@@ -76,6 +120,8 @@ async def _run_pipeline(
     configure_logging(settings.log_level)
     result = await JobDiscoveryPipeline(settings).run(
         sources=sources,
+        naukri_path=naukri_path,
+        indeed_path=indeed_path,
         linkedin_path=linkedin_path,
         send_email=send_email,
     )
@@ -116,16 +162,19 @@ def main() -> None:
     source_map = {
         "collect-greenhouse": {JobSource.GREENHOUSE},
         "collect-naukri": {JobSource.NAUKRI},
+        "import-naukri": {JobSource.NAUKRI},
         "collect-indeed": {JobSource.INDEED},
+        "import-indeed": {JobSource.INDEED},
         "import-linkedin": {JobSource.LINKEDIN_IMPORT},
         "collect-all": None,
     }
-    linkedin_path = getattr(args, "path", None) or getattr(args, "linkedin_file", None)
     raise SystemExit(
         asyncio.run(
             _run_pipeline(
                 sources=source_map[args.command],
-                linkedin_path=linkedin_path,
+                naukri_path=getattr(args, "naukri_path", None),
+                indeed_path=getattr(args, "indeed_path", None),
+                linkedin_path=getattr(args, "linkedin_path", None),
                 send_email=args.send_email,
                 preview=args.preview,
             )

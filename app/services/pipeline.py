@@ -13,9 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.collectors.base import CollectorBatch
 from app.collectors.errors import CollectorError
 from app.collectors.greenhouse import GreenhouseCollector
-from app.collectors.indeed import IndeedCollector
+from app.collectors.indeed import IndeedCollector, IndeedImportCollector
 from app.collectors.linkedin_import import LinkedInImportCollector
-from app.collectors.naukri import NaukriCollector
+from app.collectors.naukri import NaukriCollector, NaukriImportCollector
 from app.config.settings import Settings
 from app.email.renderer import render_jobs_email
 from app.email.sender import SMTPEmailSender
@@ -81,6 +81,8 @@ class JobDiscoveryPipeline:
         self,
         *,
         sources: set[JobSource] | None = None,
+        naukri_path: Path | None = None,
+        indeed_path: Path | None = None,
         linkedin_path: Path | None = None,
         send_email: bool = False,
     ) -> PipelineRunResult:
@@ -94,7 +96,12 @@ class JobDiscoveryPipeline:
 
         run_id = str(uuid.uuid4())
         started_at = datetime.now(UTC)
-        operations = self._build_operations(selected_sources, linkedin_path=linkedin_path)
+        operations = self._build_operations(
+            selected_sources,
+            naukri_path=naukri_path,
+            indeed_path=indeed_path,
+            linkedin_path=linkedin_path,
+        )
         logger.info(
             "pipeline_started",
             run_id=run_id,
@@ -170,6 +177,8 @@ class JobDiscoveryPipeline:
         self,
         sources: set[JobSource],
         *,
+        naukri_path: Path | None,
+        indeed_path: Path | None,
         linkedin_path: Path | None,
     ) -> list[SourceOperation]:
         operations: list[SourceOperation] = []
@@ -194,7 +203,16 @@ class JobDiscoveryPipeline:
                 )
 
         if JobSource.NAUKRI in sources:
-            if self._settings.naukri_feed_url:
+            import_path = naukri_path or self._settings.naukri_import_path
+            if import_path is not None:
+                operations.append(
+                    SourceOperation(
+                        source=JobSource.NAUKRI,
+                        identifier=str(import_path),
+                        collect=lambda path=import_path: self._collect_naukri_import(path),
+                    )
+                )
+            elif self._settings.naukri_feed_url:
                 operations.append(
                     SourceOperation(
                         source=JobSource.NAUKRI,
@@ -207,12 +225,21 @@ class JobDiscoveryPipeline:
                     _configuration_failure(
                         JobSource.NAUKRI,
                         "configuration",
-                        "NAUKRI_FEED_URL requires an authorized JSON feed",
+                        "NAUKRI_IMPORT_PATH or an authorized NAUKRI_FEED_URL is required",
                     )
                 )
 
         if JobSource.INDEED in sources:
-            if self._settings.indeed_feed_url:
+            import_path = indeed_path or self._settings.indeed_import_path
+            if import_path is not None:
+                operations.append(
+                    SourceOperation(
+                        source=JobSource.INDEED,
+                        identifier=str(import_path),
+                        collect=lambda path=import_path: self._collect_indeed_import(path),
+                    )
+                )
+            elif self._settings.indeed_feed_url:
                 operations.append(
                     SourceOperation(
                         source=JobSource.INDEED,
@@ -225,7 +252,7 @@ class JobDiscoveryPipeline:
                     _configuration_failure(
                         JobSource.INDEED,
                         "configuration",
-                        "INDEED_FEED_URL requires an authorized JSON feed",
+                        "INDEED_IMPORT_PATH or an authorized INDEED_FEED_URL is required",
                     )
                 )
 
@@ -236,7 +263,7 @@ class JobDiscoveryPipeline:
                     SourceOperation(
                         source=JobSource.LINKEDIN_IMPORT,
                         identifier=str(import_path),
-                        collect=lambda: self._collect_linkedin(import_path),
+                        collect=lambda path=import_path: self._collect_linkedin(path),
                     )
                 )
             else:
@@ -275,6 +302,10 @@ class JobDiscoveryPipeline:
         async with collector:
             return await collector.collect()
 
+    async def _collect_naukri_import(self, path: Path) -> CollectorBatch:
+        collector = NaukriImportCollector(max_file_size_mb=self._settings.import_max_file_size_mb)
+        return await collector.collect(path)
+
     async def _collect_indeed(self) -> CollectorBatch:
         try:
             collector = IndeedCollector(
@@ -289,6 +320,10 @@ class JobDiscoveryPipeline:
             raise CollectorError(source=JobSource.INDEED, message=str(exc)) from exc
         async with collector:
             return await collector.collect()
+
+    async def _collect_indeed_import(self, path: Path) -> CollectorBatch:
+        collector = IndeedImportCollector(max_file_size_mb=self._settings.import_max_file_size_mb)
+        return await collector.collect(path)
 
     async def _collect_linkedin(self, path: Path) -> CollectorBatch:
         collector = LinkedInImportCollector(

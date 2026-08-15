@@ -33,9 +33,12 @@ class Settings(BaseSettings):
 
     naukri_feed_url: str = ""
     naukri_feed_token: SecretStr = SecretStr("")
+    naukri_import_path: Path | None = None
     indeed_feed_url: str = ""
     indeed_feed_token: SecretStr = SecretStr("")
+    indeed_import_path: Path | None = None
     linkedin_import_path: Path | None = None
+    import_max_file_size_mb: int = Field(default=25, ge=1, le=250)
     linkedin_max_file_size_mb: int = Field(default=25, ge=1, le=250)
 
     smtp_host: str = ""
