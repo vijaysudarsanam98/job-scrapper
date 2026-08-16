@@ -142,20 +142,26 @@ def load_job_records(
         raise ValueError("file exceeds the configured size limit")
 
     suffix = path.suffix.casefold()
-    if suffix == ".csv":
-        records = _load_csv(path, max_records=max_records)
-    elif suffix == ".json":
+    if suffix == ".json":
         with path.open("r", encoding="utf-8-sig") as handle:
             payload = json.load(handle)
         records = extract_record_list(payload, source=source, identifier=str(path))
-    elif suffix == ".xlsx":
-        records = _load_xlsx(path, max_records=max_records)
     else:
-        raise ValueError("only .csv, .json, and .xlsx job exports are supported")
+        records = load_tabular_records(path, max_records=max_records)
 
     if len(records) > max_records:
         raise ValueError(f"file exceeds the configured {max_records:,}-record limit")
     return records
+
+
+def load_tabular_records(path: Path, *, max_records: int) -> list[dict[str, Any]]:
+    """Read a CSV or XLSX export into row dictionaries."""
+    suffix = path.suffix.casefold()
+    if suffix == ".csv":
+        return _load_csv(path, max_records=max_records)
+    if suffix == ".xlsx":
+        return _load_xlsx(path, max_records=max_records)
+    raise ValueError("only .csv, .json, and .xlsx exports are supported")
 
 
 def _load_csv(path: Path, *, max_records: int) -> list[dict[str, Any]]:

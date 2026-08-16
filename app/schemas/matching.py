@@ -3,6 +3,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.job import NormalizedJob
+from app.schemas.people import PotentialContact
 
 
 class JobDescriptionProfile(BaseModel):
@@ -48,3 +49,4 @@ class RankedJob(BaseModel):
 
     job: NormalizedJob
     match: MatchResult | None = None
+    people: list[PotentialContact] = Field(default_factory=list, max_length=2)

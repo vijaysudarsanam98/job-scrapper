@@ -6,9 +6,9 @@ V1 remains one maintainable Python application:
 
 ```text
 Greenhouse API ───────────────┐
-Naukri local export/feed ─────┤
-Indeed local export/feed ─────┤
-LinkedIn local export ────────┘
+Lever/Ashby/SmartRecruiters ──┤
+Naukri/Indeed export/feed ────┤
+Other local job exports ──────┘
           │
           ▼
   NormalizedJob[]
@@ -18,6 +18,9 @@ LinkedIn local export ────────┘
           │
           ▼
  Rank when matching is available
+          │
+          ▼
+ Optional Apollo/Codex people handoff
           │
           ▼
  HTML + plain-text email
@@ -68,12 +71,46 @@ source-specific field aliases. A configured local file takes precedence over a f
 configurations becomes an unhealthy source status. No Playwright, CAPTCHA bypass, stealth, or proxy
 rotation is included.
 
+### Lever, Ashby, and SmartRecruiters
+
+These collectors use documented, unauthenticated, company-scoped posting APIs. Identifiers are
+strictly validated before being inserted into URL paths. Requests use timeouts and bounded retries
+for network errors, HTTP 429, and 5xx responses. Lever and SmartRecruiters pagination is bounded;
+SmartRecruiters detail failures fall back to the corresponding list record.
+
 ### LinkedIn
 
 LinkedIn uses the same bounded offline CSV/JSON/XLSX import layer. Common column aliases are
 normalized, malformed rows are counted and skipped, exact duplicate rows are counted, external ATS
 apply links are preserved, and the LinkedIn job URL is the fallback apply link. No LinkedIn
 automation is present.
+
+### Wellfound, YC Jobs, Instahyre, Cutshort, and Hirist
+
+YC Jobs reads its public India listing and the schema.org `JobPosting` metadata on linked public job
+pages. That supplies stable title, company, location, employment type, and posted date fields.
+Wellfound, Instahyre, Cutshort, and Hirist use the bounded local CSV/JSON/XLSX import layer. They
+share tolerant common field aliases and retain their own source identity. Import files are read for
+one run and never copied or persisted. Wellfound's HTTP 403 response is treated as an access
+boundary rather than bypassed.
+
+## Notification eligibility
+
+The notification pipeline applies an explicit deterministic gate before in-run deduplication. It
+keeps recent engineering roles when the title is explicitly AI-related or the job description
+matches a configurable candidate-experience keyword such as LangChain, LangGraph, RAG, chatbot,
+AI agent, Claude, LLM, MCP, embedding, or vector database. It still rejects adjacent DevOps,
+infrastructure, general web, support, QA, security, sales, product, data-engineering, and hardware
+titles. Jobs older than seven days or missing a posted date are rejected. Explicit part-time,
+internship, contract, temporary, freelance, and apprenticeship markers are rejected. Per-reason
+counts are returned in every run.
+
+The notification location allowlist keeps Bengaluru/Bangalore and remote roles. Remote status may
+come from the source's structured workplace type, its remote boolean, or an explicit remote marker
+in the location string. Other onsite locations are rejected.
+
+Notifications require at least 20 eligible jobs by default. A zero maximum means every eligible job
+is included, while source-aware round-robin ordering interleaves the available boards in the email.
 
 ## Deduplication
 
@@ -93,6 +130,19 @@ source references are retained for email and diagnostics.
 Candidate-profile, extracted-JD, and match-result Pydantic contracts exist, but the matcher is not
 implemented in this source-extension milestone. When added, scores only affect ordering. The
 pipeline contains no score threshold and never discards jobs based on match quality.
+
+## People-research boundary
+
+People research is an optional two-pass boundary. A collection run emits a JSON envelope containing
+up to 50 eligible job URLs and source identifiers. Codex can use its connected Apollo plugin plus
+public evidence to fill at most two professional contacts per job. A later run validates that
+envelope, attaches contacts by exact source identifier or normalized job URL, renders their public
+LinkedIn links and unsent message drafts, then discards the in-memory data.
+
+The schema intentionally has no email-address or phone-number field, and the application never
+sends outreach. Apollo actions that spend enrichment credits remain an explicit interactive
+approval step. The plugin's private authentication is not available to the standalone Python
+scheduler; unattended enrichment would require a separately authorized API adapter.
 
 ## Operational boundaries
 

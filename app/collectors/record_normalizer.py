@@ -21,6 +21,8 @@ class JobFieldAliases:
     job_url: tuple[str, ...]
     apply_url: tuple[str, ...]
     posted_at: tuple[str, ...]
+    employment_type: tuple[str, ...] = ()
+    status: tuple[str, ...] = ()
 
 
 def normalize_record(
@@ -50,6 +52,9 @@ def normalize_record(
     external_id_generated = not raw_external_id
     external_id = raw_external_id or _generated_external_id(source, job_url)
     raw_posted_at = _first_value(values, aliases.posted_at)
+    raw_employment_type = _as_text(_first_value(values, aliases.employment_type)).strip()
+    raw_status = _as_text(_first_value(values, aliases.status)).strip()
+    active = _active_status(raw_status)
     workplace_type = detect_workplace_type(title, location)
 
     return NormalizedJob(
@@ -70,6 +75,9 @@ def normalize_record(
             "external_id_generated": external_id_generated,
             "external_application": _comparable_url(apply_url) != _comparable_url(job_url),
             "raw_posted_at": _as_text(raw_posted_at) or None,
+            "employment_type": raw_employment_type or None,
+            "listing_status": raw_status or None,
+            "active": active,
         },
     )
 
@@ -166,3 +174,12 @@ def _generated_external_id(source: JobSource, job_url: str) -> str:
 
 def _comparable_url(value: str) -> str:
     return value.strip().rstrip("/").casefold()
+
+
+def _active_status(value: str) -> bool | None:
+    normalized = value.casefold().strip()
+    if normalized in {"active", "listed", "open", "published"}:
+        return True
+    if normalized in {"closed", "expired", "unlisted", "inactive", "archived"}:
+        return False
+    return None

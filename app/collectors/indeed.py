@@ -54,6 +54,7 @@ class IndeedImportCollector(LocalJobImportCollector):
             "date",
             "datePosted",
             "datePublished",
+            "publishedAt",
             "createdAt",
         ),
     )

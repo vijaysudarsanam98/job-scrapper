@@ -10,15 +10,33 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import structlog
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.collectors.ashby import AshbyCollector
 from app.collectors.base import CollectorBatch
+from app.collectors.board_imports import (
+    CutshortImportCollector,
+    HiristImportCollector,
+    InstahyreImportCollector,
+    WellfoundImportCollector,
+    YCJobsImportCollector,
+)
 from app.collectors.errors import CollectorError
 from app.collectors.greenhouse import GreenhouseCollector
 from app.collectors.indeed import IndeedCollector, IndeedImportCollector
+from app.collectors.lever import LeverCollector
 from app.collectors.linkedin_import import LinkedInImportCollector
 from app.collectors.naukri import NaukriCollector, NaukriImportCollector
+from app.collectors.serpapi import SerpApiGoogleJobsCollector
+from app.collectors.smartrecruiters import SmartRecruitersCollector
+from app.collectors.yc_jobs import YCPublicJobsCollector
 from app.config.settings import Settings
 from app.email.renderer import render_jobs_email
 from app.email.sender import SMTPEmailSender
+from app.job_filters import filter_notification_jobs
+from app.matching.resume import load_candidate_profile, score_job
+from app.people.apollo_client import ApolloError, ApolloPeopleClient
+from app.people.apollo_csv_import import attach_apollo_contacts, load_apollo_contacts
+from app.people.apollo_research import ApolloResearchSummary, research_people_with_apollo
+from app.people.research_import import attach_people_research, load_people_research
 from app.schemas.job import JobSource, JobSourceReference, NormalizedJob
 from app.schemas.matching import RankedJob
 
@@ -61,6 +79,12 @@ class PipelineRunResult(BaseModel):
     jobs: list[RankedJob]
     duplicates_removed: int = Field(ge=0)
     email_sent: bool
+    jobs_emailed: int = Field(default=0, ge=0)
+    email_skipped_reason: str | None = None
+    jobs_filtered_out: int = Field(default=0, ge=0)
+    filter_reasons: dict[str, int] = Field(default_factory=dict)
+    jobs_with_contacts: int = Field(default=0, ge=0)
+    contacts_attached: int = Field(default=0, ge=0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,8 +97,14 @@ class SourceOperation:
 class JobDiscoveryPipeline:
     """Run configured source operations together and isolate each source failure."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
         self._settings = settings
+        self._now = now or (lambda: datetime.now(UTC))
         self._greenhouse_semaphore = asyncio.Semaphore(settings.greenhouse_max_concurrency)
 
     async def run(
@@ -84,6 +114,14 @@ class JobDiscoveryPipeline:
         naukri_path: Path | None = None,
         indeed_path: Path | None = None,
         linkedin_path: Path | None = None,
+        wellfound_path: Path | None = None,
+        yc_jobs_path: Path | None = None,
+        instahyre_path: Path | None = None,
+        cutshort_path: Path | None = None,
+        hirist_path: Path | None = None,
+        people_research_path: Path | None = None,
+        apollo_csv_path: Path | None = None,
+        apollo_research: bool | None = None,
         send_email: bool = False,
     ) -> PipelineRunResult:
         selected_sources = sources if sources is not None else self._settings.configured_sources
@@ -95,12 +133,17 @@ class JobDiscoveryPipeline:
             )
 
         run_id = str(uuid.uuid4())
-        started_at = datetime.now(UTC)
+        started_at = self._now()
         operations = self._build_operations(
             selected_sources,
             naukri_path=naukri_path,
             indeed_path=indeed_path,
             linkedin_path=linkedin_path,
+            wellfound_path=wellfound_path,
+            yc_jobs_path=yc_jobs_path,
+            instahyre_path=instahyre_path,
+            cutshort_path=cutshort_path,
+            hirist_path=hirist_path,
         )
         logger.info(
             "pipeline_started",
@@ -116,33 +159,111 @@ class JobDiscoveryPipeline:
         )
         statuses = [status for status, _ in results]
         collected = [job for _, jobs in results for job in jobs]
-        unique_jobs = deduplicate_jobs(collected)
+        filtered = filter_notification_jobs(
+            collected,
+            now=self._now(),
+            max_age_days=self._settings.notification_max_age_days,
+            ai_jd_keywords=self._settings.jd_keywords,
+            allowed_locations=self._settings.allowed_notification_locations,
+        )
+        unique_jobs = deduplicate_jobs(filtered.jobs)
         ranked_jobs = [RankedJob(job=job) for job in unique_jobs]
+        jobs_below_score = 0
+
+        if self._settings.resume_path is not None:
+            profile = await load_candidate_profile(
+                self._settings.resume_path,
+                preferred_locations=tuple(self._settings.allowed_notification_locations),
+            )
+            for ranked_job in ranked_jobs:
+                ranked_job.match = score_job(ranked_job.job, profile)
+            minimum = self._settings.resume_min_score
+            if minimum:
+                kept = [
+                    ranked_job
+                    for ranked_job in ranked_jobs
+                    if ranked_job.match and ranked_job.match.overall_score >= minimum
+                ]
+                jobs_below_score = len(ranked_jobs) - len(kept)
+                ranked_jobs = kept
+            logger.info(
+                "resume_scoring_complete",
+                scored=len(unique_jobs),
+                below_minimum=jobs_below_score,
+                minimum=minimum,
+            )
+
+        research_path = people_research_path or self._settings.people_research_path
+        jobs_with_contacts = 0
+        contacts_attached = 0
+        if research_path is not None:
+            research = await load_people_research(
+                research_path,
+                max_file_size_mb=self._settings.people_research_max_file_size_mb,
+            )
+            jobs_with_contacts, contacts_attached = attach_people_research(
+                ranked_jobs,
+                research,
+            )
+
+        csv_path = apollo_csv_path or self._settings.apollo_export_path
+        if csv_path is not None:
+            contacts_by_company = await load_apollo_contacts(
+                csv_path,
+                max_file_size_mb=self._settings.people_research_max_file_size_mb,
+            )
+            csv_jobs, csv_contacts = attach_apollo_contacts(ranked_jobs, contacts_by_company)
+            jobs_with_contacts += csv_jobs
+            contacts_attached += csv_contacts
+
+        use_apollo = (
+            self._settings.apollo_auto_research if apollo_research is None else apollo_research
+        )
+        if use_apollo and self._settings.apollo_configured and ranked_jobs:
+            summary = await self._research_with_apollo(ranked_jobs)
+            jobs_with_contacts += summary.jobs_with_contacts
+            contacts_attached += summary.contacts_attached
+
         source_duplicates = sum(status.duplicate_records for status in statuses)
         duplicates_removed = len(collected) - len(unique_jobs) + source_duplicates
         email_sent = False
+        jobs_emailed = 0
+        email_skipped_reason = None
 
         if send_email:
-            generated_at = datetime.now(UTC)
-            html_body, plain_body = render_jobs_email(ranked_jobs, generated_at=generated_at)
-            sender = SMTPEmailSender(
-                host=self._settings.smtp_host,
-                port=self._settings.smtp_port,
-                username=self._settings.smtp_username,
-                password=self._settings.smtp_password,
-                use_tls=self._settings.smtp_use_tls,
-                use_ssl=self._settings.smtp_use_ssl,
-            )
-            await sender.send(
-                sender=self._settings.email_from,
-                recipients=self._settings.recipients,
-                subject=f"Job discovery: {len(ranked_jobs)} jobs",
-                html_body=html_body,
-                plain_body=plain_body,
-            )
-            email_sent = True
+            if len(ranked_jobs) < self._settings.notification_min_jobs:
+                email_skipped_reason = (
+                    f"found {len(ranked_jobs)} eligible jobs; minimum is "
+                    f"{self._settings.notification_min_jobs}"
+                )
+            else:
+                email_limit = self._settings.notification_max_jobs or len(ranked_jobs)
+                email_jobs = select_notification_jobs(ranked_jobs, limit=email_limit)
+                generated_at = self._now()
+                html_body, plain_body = render_jobs_email(
+                    email_jobs,
+                    generated_at=generated_at,
+                    total_jobs=len(ranked_jobs),
+                )
+                sender = SMTPEmailSender(
+                    host=self._settings.smtp_host,
+                    port=self._settings.smtp_port,
+                    username=self._settings.smtp_username,
+                    password=self._settings.smtp_password,
+                    use_tls=self._settings.smtp_use_tls,
+                    use_ssl=self._settings.smtp_use_ssl,
+                )
+                await sender.send(
+                    sender=self._settings.email_from,
+                    recipients=self._settings.recipients,
+                    subject=f"Recent full-time AI engineering jobs: {len(email_jobs)}",
+                    html_body=html_body,
+                    plain_body=plain_body,
+                )
+                email_sent = True
+                jobs_emailed = len(email_jobs)
 
-        finished_at = datetime.now(UTC)
+        finished_at = self._now()
         board_statuses = [
             BoardRunStatus(
                 board_token=status.identifier,
@@ -161,6 +282,7 @@ class JobDiscoveryPipeline:
             unique_jobs=len(unique_jobs),
             failed_operations=sum(not status.healthy for status in statuses),
             email_sent=email_sent,
+            contacts_attached=contacts_attached,
         )
         return PipelineRunResult(
             run_id=run_id,
@@ -171,7 +293,37 @@ class JobDiscoveryPipeline:
             jobs=ranked_jobs,
             duplicates_removed=duplicates_removed,
             email_sent=email_sent,
+            jobs_emailed=jobs_emailed,
+            email_skipped_reason=email_skipped_reason,
+            jobs_filtered_out=len(collected) - len(filtered.jobs),
+            filter_reasons=filtered.reasons,
+            jobs_with_contacts=jobs_with_contacts,
+            contacts_attached=contacts_attached,
         )
+
+    async def _research_with_apollo(self, ranked_jobs: list[RankedJob]) -> ApolloResearchSummary:
+        """Look up public recruiter and engineering-leader profiles for the collected jobs.
+
+        Apollo failures never fail the run; the email is still worth sending without contacts.
+        """
+        try:
+            async with ApolloPeopleClient(
+                api_key=self._settings.apollo_api_key.get_secret_value(),
+                timeout_seconds=self._settings.http_timeout_seconds,
+                max_attempts=self._settings.http_max_attempts,
+            ) as client:
+                return await research_people_with_apollo(
+                    ranked_jobs,
+                    client=client,
+                    max_companies=self._settings.apollo_max_companies,
+                    max_concurrency=self._settings.apollo_max_concurrency,
+                    recruiter_titles=self._settings.apollo_recruiter_title_list,
+                    leader_titles=self._settings.apollo_leader_title_list,
+                    person_locations=self._settings.apollo_person_location_list,
+                )
+        except (ApolloError, ValueError) as exc:
+            logger.warning("apollo_research_unavailable", error=str(exc))
+            return ApolloResearchSummary()
 
     def _build_operations(
         self,
@@ -180,6 +332,11 @@ class JobDiscoveryPipeline:
         naukri_path: Path | None,
         indeed_path: Path | None,
         linkedin_path: Path | None,
+        wellfound_path: Path | None,
+        yc_jobs_path: Path | None,
+        instahyre_path: Path | None,
+        cutshort_path: Path | None,
+        hirist_path: Path | None,
     ) -> list[SourceOperation]:
         operations: list[SourceOperation] = []
 
@@ -199,6 +356,82 @@ class JobDiscoveryPipeline:
                         JobSource.GREENHOUSE,
                         "configuration",
                         "GREENHOUSE_BOARD_TOKENS is not configured",
+                    )
+                )
+
+        if JobSource.LEVER in sources:
+            if self._settings.lever_site_names:
+                operations.extend(
+                    SourceOperation(
+                        source=JobSource.LEVER,
+                        identifier=site,
+                        collect=lambda site=site: self._collect_lever(site),
+                    )
+                    for site in self._settings.lever_site_names
+                )
+            else:
+                operations.append(
+                    _configuration_failure(
+                        JobSource.LEVER,
+                        "configuration",
+                        "LEVER_SITES is not configured",
+                    )
+                )
+
+        if JobSource.ASHBY in sources:
+            if self._settings.ashby_board_names:
+                operations.extend(
+                    SourceOperation(
+                        source=JobSource.ASHBY,
+                        identifier=board,
+                        collect=lambda board=board: self._collect_ashby(board),
+                    )
+                    for board in self._settings.ashby_board_names
+                )
+            else:
+                operations.append(
+                    _configuration_failure(
+                        JobSource.ASHBY,
+                        "configuration",
+                        "ASHBY_BOARDS is not configured",
+                    )
+                )
+
+        if JobSource.SMARTRECRUITERS in sources:
+            if self._settings.smartrecruiters_company_names:
+                operations.extend(
+                    SourceOperation(
+                        source=JobSource.SMARTRECRUITERS,
+                        identifier=company,
+                        collect=lambda company=company: self._collect_smartrecruiters(company),
+                    )
+                    for company in self._settings.smartrecruiters_company_names
+                )
+            else:
+                operations.append(
+                    _configuration_failure(
+                        JobSource.SMARTRECRUITERS,
+                        "configuration",
+                        "SMARTRECRUITERS_COMPANIES is not configured",
+                    )
+                )
+
+        if JobSource.GOOGLE_JOBS in sources:
+            if self._settings.serpapi_api_key.get_secret_value() and self._settings.serpapi_queries:
+                operations.extend(
+                    SourceOperation(
+                        source=JobSource.GOOGLE_JOBS,
+                        identifier=query,
+                        collect=lambda query=query: self._collect_serpapi(query),
+                    )
+                    for query in self._settings.serpapi_queries
+                )
+            else:
+                operations.append(
+                    _configuration_failure(
+                        JobSource.GOOGLE_JOBS,
+                        "configuration",
+                        "SERPAPI_API_KEY and SERPAPI_SEARCH_QUERIES are required",
                     )
                 )
 
@@ -275,6 +508,71 @@ class JobDiscoveryPipeline:
                     )
                 )
 
+        if JobSource.YC_JOBS in sources:
+            import_path = yc_jobs_path or self._settings.yc_jobs_import_path
+            if import_path is not None:
+                operations.append(
+                    SourceOperation(
+                        source=JobSource.YC_JOBS,
+                        identifier=str(import_path),
+                        collect=lambda path=import_path: self._collect_board_import(
+                            JobSource.YC_JOBS, path
+                        ),
+                    )
+                )
+            else:
+                operations.append(
+                    SourceOperation(
+                        source=JobSource.YC_JOBS,
+                        identifier="india",
+                        collect=self._collect_yc_public,
+                    )
+                )
+
+        import_sources = (
+            (
+                JobSource.WELLFOUND,
+                wellfound_path or self._settings.wellfound_import_path,
+                "WELLFOUND_IMPORT_PATH",
+            ),
+            (
+                JobSource.INSTAHYRE,
+                instahyre_path or self._settings.instahyre_import_path,
+                "INSTAHYRE_IMPORT_PATH",
+            ),
+            (
+                JobSource.CUTSHORT,
+                cutshort_path or self._settings.cutshort_import_path,
+                "CUTSHORT_IMPORT_PATH",
+            ),
+            (
+                JobSource.HIRIST,
+                hirist_path or self._settings.hirist_import_path,
+                "HIRIST_IMPORT_PATH",
+            ),
+        )
+        for source, import_path, setting_name in import_sources:
+            if source not in sources:
+                continue
+            if import_path is None:
+                operations.append(
+                    _configuration_failure(
+                        source,
+                        "configuration",
+                        f"{setting_name} is not configured",
+                    )
+                )
+            else:
+                operations.append(
+                    SourceOperation(
+                        source=source,
+                        identifier=str(import_path),
+                        collect=lambda source=source, path=import_path: self._collect_board_import(
+                            source, path
+                        ),
+                    )
+                )
+
         return operations
 
     async def _collect_greenhouse(self, board_token: str) -> CollectorBatch:
@@ -286,6 +584,46 @@ class JobDiscoveryPipeline:
             ) as collector,
         ):
             return await collector.collect_batch(board_token)
+
+    async def _collect_lever(self, site: str) -> CollectorBatch:
+        async with LeverCollector(
+            timeout_seconds=self._settings.http_timeout_seconds,
+            max_attempts=self._settings.http_max_attempts,
+        ) as collector:
+            return await collector.collect_batch(site)
+
+    async def _collect_ashby(self, board: str) -> CollectorBatch:
+        async with AshbyCollector(
+            timeout_seconds=self._settings.http_timeout_seconds,
+            max_attempts=self._settings.http_max_attempts,
+        ) as collector:
+            return await collector.collect_batch(board)
+
+    async def _collect_smartrecruiters(self, company: str) -> CollectorBatch:
+        async with SmartRecruitersCollector(
+            timeout_seconds=self._settings.http_timeout_seconds,
+            max_attempts=self._settings.http_max_attempts,
+        ) as collector:
+            return await collector.collect_batch(company)
+
+    async def _collect_serpapi(self, query: str) -> CollectorBatch:
+        async with SerpApiGoogleJobsCollector(
+            api_key=self._settings.serpapi_api_key.get_secret_value(),
+            location=self._settings.serpapi_location,
+            country=self._settings.serpapi_country,
+            max_pages=self._settings.serpapi_pages_per_query,
+            provider=self._settings.google_jobs_api_provider,
+            timeout_seconds=self._settings.http_timeout_seconds,
+            max_attempts=self._settings.http_max_attempts,
+        ) as collector:
+            return await collector.collect(query)
+
+    async def _collect_yc_public(self) -> CollectorBatch:
+        async with YCPublicJobsCollector(
+            timeout_seconds=self._settings.http_timeout_seconds,
+            max_attempts=self._settings.http_max_attempts,
+        ) as collector:
+            return await collector.collect()
 
     async def _collect_naukri(self) -> CollectorBatch:
         try:
@@ -329,6 +667,17 @@ class JobDiscoveryPipeline:
         collector = LinkedInImportCollector(
             max_file_size_mb=self._settings.linkedin_max_file_size_mb
         )
+        return await collector.collect(path)
+
+    async def _collect_board_import(self, source: JobSource, path: Path) -> CollectorBatch:
+        collector_types = {
+            JobSource.WELLFOUND: WellfoundImportCollector,
+            JobSource.YC_JOBS: YCJobsImportCollector,
+            JobSource.INSTAHYRE: InstahyreImportCollector,
+            JobSource.CUTSHORT: CutshortImportCollector,
+            JobSource.HIRIST: HiristImportCollector,
+        }
+        collector = collector_types[source](max_file_size_mb=self._settings.import_max_file_size_mb)
         return await collector.collect(path)
 
 
@@ -450,6 +799,47 @@ def deduplicate_jobs(jobs: list[NormalizedJob]) -> list[NormalizedJob]:
         if signature:
             rich_signatures[signature] = index
     return unique
+
+
+def select_notification_jobs(jobs: list[RankedJob], *, limit: int) -> list[RankedJob]:
+    """Order jobs for the email, best resume match first when scores are available.
+
+    Without scores this interleaves sources round-robin, so one large company board
+    cannot crowd out every other source.
+    """
+    if limit < 1:
+        raise ValueError("notification limit must be at least 1")
+    limit = min(limit, len(jobs))
+
+    if any(ranked_job.match is not None for ranked_job in jobs):
+        ranked = sorted(
+            jobs,
+            key=lambda item: (
+                item.match.overall_score if item.match else -1,
+                item.job.posted_at or datetime.min.replace(tzinfo=UTC),
+            ),
+            reverse=True,
+        )
+        return ranked[:limit]
+
+    buckets: dict[JobSource, list[RankedJob]] = {}
+    for ranked_job in jobs:
+        buckets.setdefault(ranked_job.job.source, []).append(ranked_job)
+
+    selected: list[RankedJob] = []
+    index = 0
+    while len(selected) < limit:
+        added = False
+        for source_jobs in buckets.values():
+            if index < len(source_jobs):
+                selected.append(source_jobs[index])
+                added = True
+                if len(selected) == limit:
+                    break
+        if not added:
+            break
+        index += 1
+    return selected
 
 
 def _merge_source_references(existing: NormalizedJob, duplicate: NormalizedJob) -> None:

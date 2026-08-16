@@ -280,6 +280,7 @@ class GreenhouseCollector:
                 "metadata": source_job.metadata,
                 "departments": [item.model_dump(mode="json") for item in source_job.departments],
                 "offices": [item.model_dump(mode="json") for item in source_job.offices],
+                "active": True,
             },
         )
 

@@ -10,9 +10,15 @@ class JobSource(StrEnum):
     LEVER = "lever"
     ASHBY = "ashby"
     SMARTRECRUITERS = "smartrecruiters"
+    GOOGLE_JOBS = "google_jobs"
     NAUKRI = "naukri"
     INDEED = "indeed"
     LINKEDIN_IMPORT = "linkedin_import"
+    WELLFOUND = "wellfound"
+    YC_JOBS = "yc_jobs"
+    INSTAHYRE = "instahyre"
+    CUTSHORT = "cutshort"
+    HIRIST = "hirist"
     COMPANY_SITE = "company_site"
 
 

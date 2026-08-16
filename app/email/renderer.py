@@ -1,11 +1,18 @@
 from datetime import datetime
 from html import escape
 
+from app.job_filters import employment_label
 from app.schemas.job import JobSource
 from app.schemas.matching import RankedJob
+from app.schemas.people import ContactType, PotentialContact
 
 
-def render_jobs_email(jobs: list[RankedJob], *, generated_at: datetime) -> tuple[str, str]:
+def render_jobs_email(
+    jobs: list[RankedJob],
+    *,
+    generated_at: datetime,
+    total_jobs: int | None = None,
+) -> tuple[str, str]:
     """Return an escaped HTML body and a plain-text alternative for all collected jobs."""
     ordered = sorted(
         jobs,
@@ -19,6 +26,24 @@ def render_jobs_email(jobs: list[RankedJob], *, generated_at: datetime) -> tuple
     plain_cards = "\n\n".join(
         _render_plain_card(index, item) for index, item in enumerate(ordered, 1)
     )
+    run_total = max(len(ordered), total_jobs or 0)
+    headline = (
+        f"{len(ordered)} of {run_total} jobs in this run"
+        if run_total > len(ordered)
+        else f"{len(ordered)} jobs in this run"
+    )
+    coverage_note = (
+        "AI-relevant engineering by title or job description · posted within 7 days · "
+        "Bengaluru or remote · regular/full-time listings. "
+        "Showing the configured email limit with jobs balanced across sources."
+        if run_total > len(ordered)
+        else (
+            "AI-relevant engineering by title or job description · posted within 7 days · "
+            "Bengaluru or remote · regular/full-time listings."
+        )
+    )
+    if any(item.people for item in ordered):
+        coverage_note += " Contact suggestions are research leads; drafts are not sent."
 
     html_body = f"""<!doctype html>
 <html lang="en">
@@ -30,8 +55,8 @@ def render_jobs_email(jobs: list[RankedJob], *, generated_at: datetime) -> tuple
 <body style="margin:0;background:#f4f6f8;color:#17212b;font-family:Arial,sans-serif">
   <main style="max-width:760px;margin:0 auto;padding:24px">
     <header style="background:#17324d;color:white;padding:24px;border-radius:12px">
-      <h1 style="margin:0 0 8px;font-size:24px">{len(ordered)} jobs in this run</h1>
-      <p style="margin:0;color:#dbe7f2">Complete current results; no score-based filtering.</p>
+      <h1 style="margin:0 0 8px;font-size:24px">{headline}</h1>
+      <p style="margin:0;color:#dbe7f2">{coverage_note}</p>
     </header>
     <p style="font-size:13px;color:#5f6b76">
       This agent stores no job history, so it cannot label jobs as newly discovered or previously
@@ -43,8 +68,8 @@ def render_jobs_email(jobs: list[RankedJob], *, generated_at: datetime) -> tuple
 </html>"""
 
     plain_body = (
-        f"{len(ordered)} jobs in this run\n"
-        "Complete current results; no score-based filtering.\n"
+        f"{headline}\n"
+        f"{coverage_note}\n"
         "No job history is stored, so new and previously seen jobs cannot be separated.\n\n"
         f"{plain_cards or 'No jobs were returned by the configured boards.'}"
     )
@@ -60,6 +85,8 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
     location = escape(job.location or "Location not specified")
     source_label = escape(_source_label(ranked_job))
     workplace = escape(job.workplace_type.value.title())
+    posted = job.posted_at.strftime("%d %b %Y") if job.posted_at else "Unknown"
+    employment = escape(employment_label(job))
     job_url = escape(str(job.job_url), quote=True)
     apply_url = escape(str(job.apply_url), quote=True)
     external_application = job.source_metadata.get("external_application") is True
@@ -79,6 +106,7 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
         "background:#176b4d;color:white;padding:10px 14px;text-decoration:none;"
         "border-radius:7px;margin-left:8px"
     )
+    people = _render_people(ranked_job.people)
 
     return f"""
     <section style="{card_style}">
@@ -87,6 +115,10 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
       </h2>
       <p style="margin:5px 0"><strong>Match:</strong> {score}</p>
       <p style="margin:5px 0"><strong>Location:</strong> {location} · {workplace}</p>
+      <p style="margin:5px 0">
+        <strong>Posted:</strong> {posted} · <strong>Type:</strong> {employment}
+      </p>
+      <p style="margin:5px 0"><strong>Status:</strong> Active posting</p>
       <p style="margin:5px 0"><strong>Source:</strong> {source_label}</p>
       {application_line}
       {strengths}{gaps}
@@ -94,6 +126,7 @@ def _render_card(index: int, ranked_job: RankedJob) -> str:
         <a href="{job_url}" style="{secondary_button_style}">{view_label}</a>
         <a href="{apply_url}" style="{primary_button_style}">Apply</a>
       </p>
+      {people}
     </section>"""
 
 
@@ -104,6 +137,48 @@ def _render_list(items: list[str], label: str) -> str:
     return f'<div><strong>{label}:</strong><ul style="margin-top:6px">{list_items}</ul></div>'
 
 
+def _render_people(people: list[PotentialContact]) -> str:
+    if not people:
+        return ""
+    cards = "".join(_render_person(person) for person in people)
+    return f"""
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid #dde3e9">
+        <h3 style="margin:0 0 10px;font-size:16px">People to contact</h3>
+        {cards}
+      </div>"""
+
+
+def _render_person(person: PotentialContact) -> str:
+    linkedin_url = escape(str(person.linkedin_url), quote=True)
+    evidence = " · ".join(
+        f'<a href="{escape(str(url), quote=True)}">Evidence {index}</a>'
+        for index, url in enumerate(person.evidence_urls, 1)
+    )
+    evidence_line = (
+        f'<p style="margin:6px 0"><strong>Sources:</strong> {evidence}</p>' if evidence else ""
+    )
+    location = f" · {escape(person.location)}" if person.location else ""
+    return f"""
+        <article style="margin:10px 0;padding:12px;background:#f7f9fb;border-radius:8px">
+          <p style="margin:0 0 6px">
+            <strong>{escape(person.name)} — {escape(person.title)}</strong>
+            · {escape(_contact_type_label(person.contact_type))}{location}
+          </p>
+          <p style="margin:6px 0"><strong>Why relevant:</strong>
+            {escape(person.why_relevant)}</p>
+          <p style="margin:6px 0"><strong>Research:</strong>
+            {escape(person.research_summary)}</p>
+          <p style="margin:6px 0"><strong>Confidence:</strong>
+            {escape(person.confidence.value.title())}</p>
+          <p style="margin:6px 0"><a href="{linkedin_url}">View LinkedIn profile</a></p>
+          {evidence_line}
+          <div style="margin-top:9px;padding:10px;border-left:3px solid #176b4d;background:white">
+            <strong>Message draft (not sent):</strong><br>
+            {escape(person.message_draft)}
+          </div>
+        </article>"""
+
+
 def _render_plain_card(index: int, ranked_job: RankedJob) -> str:
     job = ranked_job.job
     match = ranked_job.match
@@ -112,6 +187,9 @@ def _render_plain_card(index: int, ranked_job: RankedJob) -> str:
         f"{index}. {job.title} — {job.company}",
         f"Match: {score}",
         f"Location: {job.location or 'Location not specified'}",
+        f"Posted: {job.posted_at.strftime('%d %b %Y') if job.posted_at else 'Unknown'}",
+        f"Type: {employment_label(job)}",
+        "Status: Active posting",
         f"Source: {_source_label(ranked_job)}",
     ]
     if job.source_metadata.get("external_application") is True:
@@ -121,10 +199,40 @@ def _render_plain_card(index: int, ranked_job: RankedJob) -> str:
     if match and match.gaps:
         lines.append(f"Gaps: {', '.join(match.gaps)}")
     lines.extend([f"View: {job.job_url}", f"Apply: {job.apply_url}"])
+    if ranked_job.people:
+        lines.append("People to contact:")
+        lines.extend(_render_plain_person(person) for person in ranked_job.people)
     return "\n".join(lines)
 
 
+def _render_plain_person(person: PotentialContact) -> str:
+    lines = [
+        f"- {person.name} — {person.title} ({_contact_type_label(person.contact_type)})",
+        f"  Why relevant: {person.why_relevant}",
+        f"  Research: {person.research_summary}",
+        f"  Confidence: {person.confidence.value.title()}",
+        f"  LinkedIn: {person.linkedin_url}",
+    ]
+    if person.evidence_urls:
+        lines.append("  Sources: " + ", ".join(str(url) for url in person.evidence_urls))
+    lines.append(f"  Message draft (not sent): {person.message_draft}")
+    return "\n".join(lines)
+
+
+def _contact_type_label(contact_type: ContactType) -> str:
+    labels = {
+        ContactType.RECRUITER: "Recruiter",
+        ContactType.ENGINEERING_LEADER: "Engineering leader",
+        ContactType.TEAM_MEMBER: "Team member",
+    }
+    return labels[contact_type]
+
+
 def _source_label(ranked_job: RankedJob) -> str:
+    if ranked_job.job.source is JobSource.GOOGLE_JOBS:
+        publisher = ranked_job.job.source_metadata.get("publisher")
+        if isinstance(publisher, str) and publisher.strip():
+            return f"{publisher.strip()} via Google Jobs"
     labels = {
         JobSource.LINKEDIN_IMPORT: "LinkedIn",
     }

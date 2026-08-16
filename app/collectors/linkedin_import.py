@@ -17,5 +17,15 @@ class LinkedInImportCollector(LocalJobImportCollector):
         description=("description", "job_description", "jobDescription", "snippet"),
         job_url=("job_url", "jobUrl", "url", "linkedin_url", "linkedinUrl", "detailUrl"),
         apply_url=("apply_url", "applyUrl", "external_apply_url", "externalApplyUrl"),
-        posted_at=("posted_at", "postedAt", "date", "publishedAt", "listedAt"),
+        posted_at=(
+            "posted_at",
+            "postedAt",
+            "date",
+            "publishedAt",
+            "listedAt",
+            "created_at",
+            "createdAt",
+        ),
+        employment_type=("employment_type", "employmentType", "job_type", "jobType"),
+        status=("job_state", "jobState", "status"),
     )
