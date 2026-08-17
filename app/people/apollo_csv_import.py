@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.collectors.file_import import load_tabular_records
 from app.people.apollo_research import normalize_company
+from app.schemas.job import NormalizedJob
 from app.schemas.matching import RankedJob
 from app.schemas.people import ContactType, PotentialContact, ResearchConfidence
 
@@ -101,7 +102,14 @@ def attach_apollo_contacts(
             contacts = _fuzzy_lookup(company_key, contacts_by_company)
         if not contacts:
             continue
-        ranked_job.people = [contact.model_copy(deep=True) for contact in contacts[:2]]
+        attached: list[PotentialContact] = []
+        for contact in contacts[:2]:
+            copied = contact.model_copy(deep=True)
+            # The export-time draft cannot know which job it lands on, so it is
+            # rewritten here to name the exact opening once the match is made.
+            copied.message_draft = _job_message_draft(copied, job=ranked_job.job)
+            attached.append(copied)
+        ranked_job.people = attached
         jobs_with_contacts += 1
         contacts_attached += len(ranked_job.people)
 
@@ -247,6 +255,27 @@ def _build_contact(values: Mapping[str, Any]) -> PotentialContact | None:
     except ValidationError as exc:
         logger.warning("apollo_csv_row_rejected", organization=organization, error=str(exc))
         return None
+
+
+def _job_message_draft(contact: PotentialContact, *, job: NormalizedJob) -> str:
+    """Draft an unsent note naming the exact opening; the ask differs by contact type.
+
+    Recruiters own screening, so they get a conversation ask. Engineers and leaders
+    can refer, so they get a referral-or-redirect ask.
+    """
+    first_name = contact.name.split()[0] if contact.name.split() else contact.name
+    if contact.contact_type is ContactType.RECRUITER:
+        ask = "Would you be open to a short conversation about the role?"
+    else:
+        ask = (
+            "Would you be open to a quick chat, or to pointing me to the right "
+            "person for a referral?"
+        )
+    return (
+        f"Hi {first_name}, I saw the {job.title} opening at {job.company} and it lines "
+        f"up closely with what I have been building: production LLM and agent systems, "
+        f"including RAG pipelines and tool-using agents. {ask}"
+    )[:2000]
 
 
 def _message_draft(name: str, *, title: str, organization: str) -> str:

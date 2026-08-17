@@ -86,6 +86,21 @@ class Settings(BaseSettings):
     )
     apollo_person_locations: str = ""
 
+    google_people_search_enabled: bool = False
+    google_people_max_companies: int = Field(default=6, ge=1, le=50)
+    google_people_cache_path: Path | None = None
+
+    gemini_api_key: SecretStr = SecretStr("")
+    resume_tailor_enabled: bool = False
+    resume_tailor_model: str = "gemini-3.7-flash"
+    resume_tailor_max_jobs: int = Field(default=5, ge=1, le=50)
+    resume_tailor_concurrency: int = Field(default=2, ge=1, le=8)
+    resume_tailor_output_dir: Path = Path("./tailored-resumes")
+
+    @property
+    def gemini_configured(self) -> bool:
+        return bool(self.gemini_api_key.get_secret_value().strip())
+
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_username: str = ""
@@ -115,6 +130,7 @@ class Settings(BaseSettings):
         "people_research_path",
         "resume_path",
         "apollo_export_path",
+        "google_people_cache_path",
         mode="before",
     )
     @classmethod

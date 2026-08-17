@@ -1,0 +1,111 @@
+
+=== run started 2026-08-17 23:47:21 IST ===
+{"run_id": "5659cb9f-9a3c-49d8-b1d8-55c14672c991", "sources": ["ashby", "google_jobs", "greenhouse", "indeed", "lever", "linkedin_import", "naukri", "yc_jobs"], "operations": 48, "send_email": true, "event": "pipeline_started", "level": "info", "timestamp": "2026-08-17T18:17:21.559661Z"}
+{"board_token": "mongodb", "company": "MongoDB", "jobs_collected": 404, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:22.635757Z"}
+{"board_token": "anthropic", "company": "Anthropic", "jobs_collected": 449, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:23.068811Z"}
+{"board_token": "databricks", "company": "Databricks", "jobs_collected": 805, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:23.669099Z"}
+{"board_token": "datadog", "company": "Datadog", "jobs_collected": 418, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:23.979992Z"}
+{"board_token": "scaleai", "company": "Scale AI", "jobs_collected": 210, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:24.155174Z"}
+{"board_token": "samsara", "company": "Samsara", "jobs_collected": 269, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:24.426461Z"}
+{"board_token": "cloudflare", "company": "Cloudflare", "jobs_collected": 299, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:24.732557Z"}
+{"board_token": "stripe", "company": "Stripe", "jobs_collected": 575, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:25.030159Z"}
+{"board_token": "elastic", "company": "Elastic", "jobs_collected": 251, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:25.543185Z"}
+{"board_token": "airbnb", "company": "Airbnb", "jobs_collected": 190, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:25.702722Z"}
+{"board_token": "gitlab", "company": "GitLab", "jobs_collected": 197, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:25.908050Z"}
+{"board_token": "coinbase", "company": "Coinbase", "jobs_collected": 169, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.065551Z"}
+{"board_token": "figma", "company": "Figma", "jobs_collected": 163, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.177843Z"}
+{"board_token": "robinhood", "company": "Robinhood", "jobs_collected": 124, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.275182Z"}
+{"board_token": "instacart", "company": "Instacart", "jobs_collected": 113, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.385239Z"}
+{"board_token": "twilio", "company": "Twilio", "jobs_collected": 157, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.539147Z"}
+{"board_token": "phonepe", "company": "PhonePe", "jobs_collected": 77, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.602389Z"}
+{"board_token": "discord", "company": "Discord", "jobs_collected": 50, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.630813Z"}
+{"board_token": "postman", "company": "Postman", "jobs_collected": 109, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:26.730122Z"}
+{"board_token": "groww", "company": "Groww", "jobs_collected": 8, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:27.024942Z"}
+{"board_token": "turing", "company": "Turing", "jobs_collected": 22, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:27.067340Z"}
+{"board_token": "dropbox", "company": "Dropbox", "jobs_collected": 37, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:27.122937Z"}
+{"board_token": "druva", "company": "Druva", "jobs_collected": 35, "invalid_jobs": 0, "event": "greenhouse_collection_complete", "level": "info", "timestamp": "2026-08-17T18:17:27.285718Z"}
+{"source": "naukri", "identifier": "/Users/vijaysudarsanam/Downloads/naukri-jobs.csv", "status_code": null, "retryable": false, "error": "Naukri import failed: file does not exist: /Users/vijaysudarsanam/Downloads/naukri-jobs.csv", "event": "source_collection_failed", "level": "error", "timestamp": "2026-08-17T18:17:28.714230Z"}
+{"source": "indeed", "identifier": "/Users/vijaysudarsanam/Downloads/indeed-jobs.csv", "status_code": null, "retryable": false, "error": "Indeed import failed: file does not exist: /Users/vijaysudarsanam/Downloads/indeed-jobs.csv", "event": "source_collection_failed", "level": "error", "timestamp": "2026-08-17T18:17:28.714938Z"}
+{"source": "linkedin_import", "path": "/Users/vijaysudarsanam/Downloads/Job-Scraper-for-LinkedIn_jobs_20_2026-08-15.csv", "jobs_collected": 20, "skipped_records": 0, "duplicate_records": 0, "event": "job_import_complete", "level": "info", "timestamp": "2026-08-17T18:17:28.725162Z"}
+{"path": "/Users/vijaysudarsanam/Downloads/Profile (7).pdf", "skills": 20, "ai_skills": 4, "years_experience": 5.0, "event": "resume_profile_loaded", "level": "info", "timestamp": "2026-08-17T18:17:32.921881Z"}
+{"scored": 29, "below_minimum": 0, "minimum": 0, "event": "resume_scoring_complete", "level": "info", "timestamp": "2026-08-17T18:17:33.073108Z"}
+{"files": 1, "companies": 11, "contacts": 22, "skipped_rows": 0, "event": "apollo_csv_loaded", "level": "info", "timestamp": "2026-08-17T18:17:33.074852Z"}
+{"companies": 11, "jobs_with_contacts": 12, "contacts_attached": 24, "event": "apollo_csv_contacts_attached", "level": "info", "timestamp": "2026-08-17T18:17:33.075243Z"}
+{"company": "NTTD Info Pro Ser Pte Ltd", "event": "google_people_no_contacts", "level": "info", "timestamp": "2026-08-17T18:17:33.470990Z"}
+{"searches": 6, "jobs_with_contacts": 7, "contacts_attached": 14, "event": "google_people_research_complete", "level": "info", "timestamp": "2026-08-17T18:17:56.313841Z"}
+{"job": "Vanta / Senior Data Scientist", "attempt": 1, "sleep_seconds": 37.9, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:18:47.312056Z"}
+{"job": "Cisco / Software Engineer (AI)", "attempt": 1, "sleep_seconds": 32.1, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:18:52.990884Z"}
+{"job": "Vanta / Senior Data Scientist", "attempt": 2, "sleep_seconds": 54.6, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:19:30.527151Z"}
+{"job": "Cisco / Software Engineer (AI)", "attempt": 2, "sleep_seconds": 45.3, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:19:39.844754Z"}
+{"job": "Vanta / Senior Data Scientist", "attempt": 3, "sleep_seconds": 54.8, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:20:30.287728Z"}
+{"job": "Cisco / Software Engineer (AI)", "attempt": 3, "sleep_seconds": 54.7, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:20:30.370619Z"}
+{"company": "Vanta", "title": "Senior Data Scientist", "error": "Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.7-flash\\nPlease retry in 53.528427282s.', 'code': 'too_many_requests'}}", "event": "resume_tailor_failed", "level": "warning", "timestamp": "2026-08-17T18:21:30.582790Z"}
+{"company": "Cisco", "title": "Software Engineer (AI)", "error": "Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.7-flash\\nPlease retry in 53.41424818s.', 'code': 'too_many_requests'}}", "event": "resume_tailor_failed", "level": "warning", "timestamp": "2026-08-17T18:21:30.696764Z"}
+{"job": "Conga / Associate Software Engineer, AI", "attempt": 1, "sleep_seconds": 49.7, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:21:35.386205Z"}
+{"job": "LiteLLM / Forward Deployed Engineer - India", "attempt": 1, "sleep_seconds": 49.4, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:21:35.679555Z"}
+{"job": "Conga / Associate Software Engineer, AI", "attempt": 2, "sleep_seconds": 54.7, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:22:30.439884Z"}
+{"job": "LiteLLM / Forward Deployed Engineer - India", "attempt": 2, "sleep_seconds": 54.6, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:22:30.495336Z"}
+{"job": "LiteLLM / Forward Deployed Engineer - India", "attempt": 3, "sleep_seconds": 54.4, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:23:30.666228Z"}
+{"job": "Conga / Associate Software Engineer, AI", "attempt": 3, "sleep_seconds": 54.4, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:23:30.671995Z"}
+{"company": "LiteLLM", "title": "Forward Deployed Engineer - India", "error": "Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.7-flash\\nPlease retry in 53.915523493s.', 'code': 'too_many_requests'}}", "event": "resume_tailor_failed", "level": "warning", "timestamp": "2026-08-17T18:24:30.198114Z"}
+{"company": "Conga", "title": "Associate Software Engineer, AI", "error": "Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.7-flash\\nPlease retry in 53.812529442s.', 'code': 'too_many_requests'}}", "event": "resume_tailor_failed", "level": "warning", "timestamp": "2026-08-17T18:24:30.299621Z"}
+{"job": "Linear / Analytics Engineer", "attempt": 1, "sleep_seconds": 50.3, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:24:34.822695Z"}
+{"job": "Linear / Analytics Engineer", "attempt": 2, "sleep_seconds": 54.5, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:25:30.644118Z"}
+{"job": "Linear / Analytics Engineer", "attempt": 3, "sleep_seconds": 54.6, "event": "resume_tailor_rate_limited", "level": "info", "timestamp": "2026-08-17T18:26:30.519981Z"}
+{"company": "Linear", "title": "Analytics Engineer", "error": "Error code: 429 - {'error': {'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.7-flash\\nPlease retry in 53.020574265s.', 'code': 'too_many_requests'}}", "event": "resume_tailor_failed", "level": "warning", "timestamp": "2026-08-17T18:27:31.093044Z"}
+{"jobs_attempted": 5, "resumes_written": 0, "errors": 5, "output_dir": "tailored-resumes", "event": "resume_tailor_complete", "level": "info", "timestamp": "2026-08-17T18:27:31.094541Z"}
+{"run_id": "5659cb9f-9a3c-49d8-b1d8-55c14672c991", "jobs_collected": 7614, "unique_jobs": 29, "failed_operations": 2, "email_sent": true, "contacts_attached": 38, "event": "pipeline_finished", "level": "info", "timestamp": "2026-08-17T18:27:37.503610Z"}
+greenhouse: healthy, jobs=449, skipped=0, duplicates=0
+greenhouse: healthy, jobs=210, skipped=0, duplicates=0
+greenhouse: healthy, jobs=805, skipped=0, duplicates=0
+greenhouse: healthy, jobs=575, skipped=0, duplicates=0
+greenhouse: healthy, jobs=418, skipped=0, duplicates=0
+greenhouse: healthy, jobs=404, skipped=0, duplicates=0
+greenhouse: healthy, jobs=299, skipped=0, duplicates=0
+greenhouse: healthy, jobs=269, skipped=0, duplicates=0
+greenhouse: healthy, jobs=251, skipped=0, duplicates=0
+greenhouse: healthy, jobs=197, skipped=0, duplicates=0
+greenhouse: healthy, jobs=190, skipped=0, duplicates=0
+greenhouse: healthy, jobs=169, skipped=0, duplicates=0
+greenhouse: healthy, jobs=163, skipped=0, duplicates=0
+greenhouse: healthy, jobs=157, skipped=0, duplicates=0
+greenhouse: healthy, jobs=124, skipped=0, duplicates=0
+greenhouse: healthy, jobs=113, skipped=0, duplicates=0
+greenhouse: healthy, jobs=109, skipped=0, duplicates=0
+greenhouse: healthy, jobs=77, skipped=0, duplicates=0
+greenhouse: healthy, jobs=50, skipped=0, duplicates=0
+greenhouse: healthy, jobs=37, skipped=0, duplicates=0
+greenhouse: healthy, jobs=35, skipped=0, duplicates=0
+greenhouse: healthy, jobs=22, skipped=0, duplicates=0
+greenhouse: healthy, jobs=8, skipped=0, duplicates=0
+lever: healthy, jobs=103, skipped=0, duplicates=0
+lever: healthy, jobs=40, skipped=0, duplicates=0
+lever: healthy, jobs=18, skipped=0, duplicates=0
+ashby: healthy, jobs=742, skipped=0, duplicates=0
+ashby: healthy, jobs=144, skipped=0, duplicates=0
+ashby: healthy, jobs=98, skipped=0, duplicates=0
+ashby: healthy, jobs=166, skipped=0, duplicates=0
+ashby: healthy, jobs=245, skipped=0, duplicates=0
+ashby: healthy, jobs=136, skipped=0, duplicates=0
+ashby: healthy, jobs=134, skipped=0, duplicates=0
+ashby: healthy, jobs=132, skipped=0, duplicates=0
+ashby: healthy, jobs=114, skipped=0, duplicates=0
+ashby: healthy, jobs=98, skipped=0, duplicates=0
+ashby: healthy, jobs=75, skipped=0, duplicates=0
+ashby: healthy, jobs=63, skipped=0, duplicates=0
+ashby: healthy, jobs=33, skipped=0, duplicates=0
+ashby: healthy, jobs=32, skipped=0, duplicates=0
+ashby: healthy, jobs=16, skipped=0, duplicates=0
+google_jobs: healthy, jobs=18, skipped=0, duplicates=0
+google_jobs: healthy, jobs=18, skipped=0, duplicates=0
+google_jobs: healthy, jobs=19, skipped=0, duplicates=0
+naukri: failed, jobs=0, skipped=0, duplicates=0, error=Naukri import failed: file does not exist: /Users/vijaysudarsanam/Downloads/naukri-jobs.csv
+indeed: failed, jobs=0, skipped=0, duplicates=0, error=Indeed import failed: file does not exist: /Users/vijaysudarsanam/Downloads/indeed-jobs.csv
+linkedin_import: healthy, jobs=20, skipped=0, duplicates=0
+yc_jobs: healthy, jobs=19, skipped=0, duplicates=0
+Collected 29 eligible unique jobs from 46 operation(s); 2 operation(s) failed; email_sent=True.
+Filtered out 7585 jobs: location_not_allowed=65, missing_posted_date=15, not_ai_engineering=6601, not_full_time=3, older_than_7_days=901
+Companies hiring now (24): Cloudflare (3), Vanta (3), Samsara (2), Airbnb (1), Ansrsource (1), Cisco (1), Cohere (1), Conga (1), Elevenlabs (1), G2 (1), GitLab (1), Impetus Career Consultants (1), Linear (1), LiteLLM (1), Monks (1), NTTD Info Pro Ser Pte Ltd (1), Penguin Solutions (1), Pro Integrate (1), Relanto (1), Sarvam (1), Spotify (1), Vrinda International (1), YMinds.AI (1), Zimperium (1)
+No contacts yet for: Ansrsource, Cohere, Elevenlabs, Linear, NTTD Info Pro Ser Pte Ltd, Sarvam, Vanta, Zimperium
+Attached 38 researched contact(s) to 19 job(s).
+=== run finished status=0 2026-08-17 23:57:37 IST ===

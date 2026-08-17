@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -289,6 +290,18 @@ async def _run_pipeline(
         )
     if result.email_skipped_reason:
         print(f"Email skipped: {result.email_skipped_reason}.")
+    companies = Counter(item.job.company for item in result.jobs)
+    if companies:
+        ordered = sorted(companies.items(), key=lambda kv: (-kv[1], kv[0]))
+        listing = ", ".join(f"{name} ({count})" for name, count in ordered)
+        print(f"Companies hiring now ({len(companies)}): {listing}")
+        without_contacts = sorted({item.job.company for item in result.jobs if not item.people})
+        if without_contacts and (result.contacts_attached or people_file is not None):
+            print("No contacts yet for: " + ", ".join(without_contacts))
+    if result.resumes_tailored:
+        print(f"Tailored {result.resumes_tailored} ATS resume(s):")
+        for path in result.tailored_resume_paths:
+            print(f"  {path}")
     if people_file is not None or result.contacts_attached:
         print(
             f"Attached {result.contacts_attached} researched contact(s) "

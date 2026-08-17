@@ -1,0 +1,2 @@
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Operation not permitted
+/bin/bash: /Users/vijaysudarsanam/Documents/GitHub/video-intel/job-scrapper/deploy/run-job-agent.sh: Operation not permitted

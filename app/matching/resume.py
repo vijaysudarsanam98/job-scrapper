@@ -12,6 +12,10 @@ logger = structlog.get_logger(__name__)
 
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
 
+# Fewest skills a posting must name before its overlap ratio is taken at face value.
+# See the smoothing floor in score_job.
+MIN_EVIDENCE = 4
+
 # Canonical skill -> spellings that should count as the same skill. Matching is done on
 # whole words against normalized text, so "go" cannot match inside "algorithm".
 SKILL_VOCABULARY: dict[str, tuple[str, ...]] = {
@@ -106,6 +110,22 @@ async def load_candidate_profile(
 ) -> CandidateProfile:
     """Read a resume (PDF, TXT, or MD) into a skill profile used for scoring."""
     return await asyncio.to_thread(_load_candidate_profile, path, preferred_locations)
+
+
+async def load_resume_text(path: Path) -> str:
+    """Read the resume's raw text, for callers that need the prose and not just skills."""
+    return await asyncio.to_thread(_load_resume_text, path)
+
+
+def _load_resume_text(path: Path) -> str:
+    if not path.exists() or not path.is_file():
+        raise ValueError(f"resume file does not exist: {path}")
+    if path.stat().st_size > MAX_RESUME_SIZE_BYTES:
+        raise ValueError("resume file exceeds the 5 MB limit")
+    text = _extract_text(path)
+    if not text.strip():
+        raise ValueError(f"no readable text found in resume: {path}")
+    return text
 
 
 def _load_candidate_profile(

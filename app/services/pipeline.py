@@ -32,10 +32,12 @@ from app.config.settings import Settings
 from app.email.renderer import render_jobs_email
 from app.email.sender import SMTPEmailSender
 from app.job_filters import filter_notification_jobs
-from app.matching.resume import load_candidate_profile, score_job
+from app.matching.resume import load_candidate_profile, load_resume_text, score_job
+from app.matching.resume_tailor import tailor_resumes_for_jobs
 from app.people.apollo_client import ApolloError, ApolloPeopleClient
 from app.people.apollo_csv_import import attach_apollo_contacts, load_apollo_contacts
 from app.people.apollo_research import ApolloResearchSummary, research_people_with_apollo
+from app.people.google_people import research_people_with_google
 from app.people.research_import import attach_people_research, load_people_research
 from app.schemas.job import JobSource, JobSourceReference, NormalizedJob
 from app.schemas.matching import RankedJob
@@ -85,6 +87,8 @@ class PipelineRunResult(BaseModel):
     filter_reasons: dict[str, int] = Field(default_factory=dict)
     jobs_with_contacts: int = Field(default=0, ge=0)
     contacts_attached: int = Field(default=0, ge=0)
+    resumes_tailored: int = Field(default=0, ge=0)
+    tailored_resume_paths: list[str] = Field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +228,54 @@ class JobDiscoveryPipeline:
             jobs_with_contacts += summary.jobs_with_contacts
             contacts_attached += summary.contacts_attached
 
+        if (
+            self._settings.google_people_search_enabled
+            and self._settings.serpapi_api_key.get_secret_value()
+            and ranked_jobs
+        ):
+            # Free fallback for companies no Apollo export covers. Failures never fail
+            # the run; the email is still worth sending without contacts.
+            try:
+                google_jobs_count, google_contacts = await research_people_with_google(
+                    ranked_jobs,
+                    api_key=self._settings.serpapi_api_key.get_secret_value(),
+                    country=self._settings.serpapi_country,
+                    max_companies=self._settings.google_people_max_companies,
+                    timeout_seconds=self._settings.http_timeout_seconds,
+                    cache_path=self._settings.google_people_cache_path,
+                )
+            except Exception as exc:
+                logger.warning("google_people_research_unavailable", error=str(exc))
+            else:
+                jobs_with_contacts += google_jobs_count
+                contacts_attached += google_contacts
+
+        resumes_tailored = 0
+        tailored_resume_paths: list[str] = []
+        if (
+            self._settings.resume_tailor_enabled
+            and self._settings.gemini_configured
+            and self._settings.resume_path is not None
+            and ranked_jobs
+        ):
+            # Tailoring never fails the run; the email is still worth sending without it.
+            try:
+                resume_text = await load_resume_text(self._settings.resume_path)
+                tailoring = await tailor_resumes_for_jobs(
+                    _best_matches_first(ranked_jobs),
+                    resume_text=resume_text,
+                    api_key=self._settings.gemini_api_key.get_secret_value(),
+                    output_dir=self._settings.resume_tailor_output_dir,
+                    model=self._settings.resume_tailor_model,
+                    max_jobs=self._settings.resume_tailor_max_jobs,
+                    max_concurrency=self._settings.resume_tailor_concurrency,
+                )
+            except Exception as exc:
+                logger.warning("resume_tailoring_unavailable", error=str(exc))
+            else:
+                resumes_tailored = tailoring.resumes_written
+                tailored_resume_paths = [str(item.path) for item in tailoring.written]
+
         source_duplicates = sum(status.duplicate_records for status in statuses)
         duplicates_removed = len(collected) - len(unique_jobs) + source_duplicates
         email_sent = False
@@ -259,6 +311,7 @@ class JobDiscoveryPipeline:
                     subject=f"Recent full-time AI engineering jobs: {len(email_jobs)}",
                     html_body=html_body,
                     plain_body=plain_body,
+                    attachments=[Path(path) for path in tailored_resume_paths],
                 )
                 email_sent = True
                 jobs_emailed = len(email_jobs)
@@ -299,6 +352,8 @@ class JobDiscoveryPipeline:
             filter_reasons=filtered.reasons,
             jobs_with_contacts=jobs_with_contacts,
             contacts_attached=contacts_attached,
+            resumes_tailored=resumes_tailored,
+            tailored_resume_paths=tailored_resume_paths,
         )
 
     async def _research_with_apollo(self, ranked_jobs: list[RankedJob]) -> ApolloResearchSummary:
@@ -840,6 +895,18 @@ def select_notification_jobs(jobs: list[RankedJob], *, limit: int) -> list[Ranke
             break
         index += 1
     return selected
+
+
+def _best_matches_first(jobs: list[RankedJob]) -> list[RankedJob]:
+    """Order by resume match score so tailoring spends its quota on the closest fits."""
+    return sorted(
+        jobs,
+        key=lambda item: (
+            item.match.overall_score if item.match else -1,
+            item.job.posted_at or datetime.min.replace(tzinfo=UTC),
+        ),
+        reverse=True,
+    )
 
 
 def _merge_source_references(existing: NormalizedJob, duplicate: NormalizedJob) -> None:
